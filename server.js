@@ -64,7 +64,7 @@ class Conn {
       let len = b1 & 127, off = 2;
       if (len === 126) { if (this.buf.length < 4) return; len = this.buf.readUInt16BE(2); off = 4; }
       else if (len === 127) { if (this.buf.length < 10) return; len = Number(this.buf.readBigUInt64BE(2)); off = 10; }
-      if (len > 65536) { this.close(); return; }
+      if (len > 400000) { this.close(); return; }
       const mo = masked ? 4 : 0;
       if (this.buf.length < off + mo + len) return;
       let data = this.buf.subarray(off + mo, off + mo + len);
@@ -80,7 +80,8 @@ class Conn {
     if (!this.open) return;
     const len = data.length; let head;
     if (len < 126) head = Buffer.from([128 | op, len]);
-    else { head = Buffer.alloc(4); head[0] = 128 | op; head[1] = 126; head.writeUInt16BE(len, 2); }
+    else if (len < 65536) { head = Buffer.alloc(4); head[0] = 128 | op; head[1] = 126; head.writeUInt16BE(len, 2); }
+    else { head = Buffer.alloc(10); head[0] = 128 | op; head[1] = 127; head.writeBigUInt64BE(BigInt(len), 2); }
     try { this.sock.write(Buffer.concat([head, data])); } catch (e) {}
   }
   send(obj) { this.frame(1, Buffer.from(JSON.stringify(obj))); }
@@ -109,6 +110,8 @@ const avaOf = d => ({ ava: Number.isInteger(d.ava) && d.ava >= -1 && d.ava < 40 
 const clean = (s, n) => String(s || '').replace(/[<>]/g, '').slice(0, n);
 const TCS = ['0', '1', '3', '3+2', '5', '10'];
 const queue = [];
+const xfers = new Map();
+setInterval(() => { const now = Date.now(); for (const [k, v] of xfers) if (v.exp < now) xfers.delete(k); }, 60000);
 const PRESETS = ['Привет!', 'Удачи!', 'Хороший ход!', 'Ой!', 'Спасибо за игру!', 'GG', 'Реванш?'];
 function cleanChat(t) {
   return String(t).replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120)
@@ -122,6 +125,18 @@ function unseek(c) { const i = queue.findIndex(q => q.c === c); if (i >= 0) queu
 function onMessage(c, txt) {
   let d; try { d = JSON.parse(txt); } catch (e) { return; }
   if (!d || typeof d.t !== 'string') return;
+  if (d.t === 'xfer-put') {
+    if (typeof d.data !== 'string' || d.data.length > 300000) return;
+    if (xfers.size > 500) return c.send({ t: 'xfer-none' });
+    let code; do { code = String(Math.floor(100000 + Math.random() * 900000)); } while (xfers.has(code));
+    xfers.set(code, { data: d.data, exp: Date.now() + 10 * 60000 });
+    return c.send({ t: 'xfer-code', code });
+  }
+  if (d.t === 'xfer-get') {
+    const k = String(d.code || '').slice(0, 6), v = xfers.get(k);
+    if (!v || v.exp < Date.now()) return c.send({ t: 'xfer-none' });
+    xfers.delete(k); return c.send({ t: 'xfer-data', data: v.data });
+  }
   if (d.t === 'seek') {
     unseek(c); leave(c);
     const tc = TCS.includes(d.tc) ? d.tc : '10';
