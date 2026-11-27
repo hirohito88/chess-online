@@ -67,8 +67,10 @@ server.on('upgrade', (req, sock) => {
   sock.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + accept + '\r\n\r\n');
   const c = new Conn(sock); clients.add(c);
   c.on('message', txt => onMessage(c, txt));
-  c.on('close', () => { clients.delete(c); leave(c); });
+  c.on('close', () => { clients.delete(c); unseek(c); leave(c); });
+  c.send({ t: 'count', n: clients.size });
 });
+setInterval(() => { for (const c of clients) c.send({ t: 'count', n: clients.size }); }, 10000);
 setInterval(() => { for (const c of clients) { if (!c.alive) { c.close(); continue; } c.alive = false; c.frame(9, Buffer.alloc(0)); } }, 25000);
 
 // ---------- комнаты
@@ -77,12 +79,27 @@ const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const newCode = () => { let c; do { c = Array.from({ length: 4 }, () => LETTERS[Math.random() * LETTERS.length | 0]).join(''); } while (rooms.has(c)); return c; };
 const clean = (s, n) => String(s || '').replace(/[<>]/g, '').slice(0, n);
 const TCS = ['0', '1', '3', '3+2', '5', '10'];
+const queue = [];
+function unseek(c) { const i = queue.findIndex(q => q.c === c); if (i >= 0) queue.splice(i, 1); }
 
 function onMessage(c, txt) {
   let d; try { d = JSON.parse(txt); } catch (e) { return; }
   if (!d || typeof d.t !== 'string') return;
-  if (d.t === 'create') {
-    leave(c);
+  if (d.t === 'seek') {
+    unseek(c); leave(c);
+    const tc = TCS.includes(d.tc) ? d.tc : '10';
+    const me = { c, tc, nick: clean(d.nick, 20) || 'Игрок', cc: clean(d.cc, 2) };
+    const i = queue.findIndex(q => q.tc === tc && q.c !== c && q.c.open);
+    if (i < 0) { queue.push(me); c.send({ t: 'seeking' }); return; }
+    const other = queue.splice(i, 1)[0];
+    const code = newCode();
+    const r = { p: [other.c, c], tc, names: [{ nick: other.nick, cc: other.cc }, { nick: me.nick, cc: me.cc }], white: Math.random() < 0.5 ? 0 : 1, re: null };
+    rooms.set(code, r); other.c.room = code; other.c.idx = 0; c.room = code; c.idx = 1;
+    start(r);
+  } else if (d.t === 'unseek') {
+    unseek(c);
+  } else if (d.t === 'create') {
+    unseek(c); leave(c);
     const code = newCode();
     rooms.set(code, { p: [c], tc: TCS.includes(d.tc) ? d.tc : '10', names: [{ nick: clean(d.nick, 20) || 'Игрок', cc: clean(d.cc, 2) }], white: 0, re: null });
     c.room = code; c.idx = 0;
@@ -92,7 +109,7 @@ function onMessage(c, txt) {
     if (!r) return c.send({ t: 'error', msg: 'Комната с таким кодом не найдена.' });
     if (r.p.length >= 2) return c.send({ t: 'error', msg: 'В этой комнате уже играют двое.' });
     if (r.p[0] === c) return c.send({ t: 'error', msg: 'Это твоя же комната. Дай код другу!' });
-    leave(c);
+    unseek(c); leave(c);
     r.p.push(c); r.names.push({ nick: clean(d.nick, 20) || 'Игрок', cc: clean(d.cc, 2) });
     c.room = code; c.idx = 1; r.white = Math.random() < 0.5 ? 0 : 1;
     start(r);

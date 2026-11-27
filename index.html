@@ -204,8 +204,9 @@ td{padding:3px 4px}td:not(:first-child){text-align:right;font-weight:800;font-va
   <div class="opt"><label>Время на партию</label><div class="seg" id="tcSeg"></div></div>
   <div class="opt" id="optOnline" hidden>
     <div class="cards">
-      <div class="card" style="cursor:default"><b>Создать комнату</b><span>Получишь код из 4 букв — скажи его другу.</span><button class="main" id="onCreate">Создать</button><div id="onCode" style="font-size:44px;font-weight:800;letter-spacing:8px;color:var(--acc)"></div></div>
-      <div class="card" style="cursor:default"><b>Войти по коду</b><span>Введи код, который дал друг.</span><input type="text" id="onJoinCode" maxlength="4" placeholder="Например, KQ7F" autocomplete="off" style="text-transform:uppercase;font-size:22px;letter-spacing:6px"><button class="main" id="onJoin">Войти</button></div>
+      <div class="card" style="cursor:default"><b>Случайный соперник</b><span>Сервер сам найдёт игрока с таким же временем партии.</span><button class="main" id="onSeek">Найти соперника</button><button id="onUnseek" hidden>Отменить поиск</button><span id="onCount"></span></div>
+      <div class="card" style="cursor:default"><b>Пригласить друга</b><span>Получишь ссылку — отправь её другу. Он откроет её, и игра начнётся.</span><button class="main" id="onCreate">Создать приглашение</button><div id="onCode" style="font-size:40px;font-weight:800;letter-spacing:8px;color:var(--acc)"></div><div id="onLinkBox" hidden style="width:100%"><input type="text" id="onLink" readonly><div class="row" style="margin-top:8px"><button id="onCopy">Скопировать ссылку</button><button id="onShare">Отправить</button></div></div></div>
+      <div class="card" style="cursor:default"><b>Войти по коду</b><span>Если друг продиктовал код — введи его здесь.</span><input type="text" id="onJoinCode" maxlength="4" placeholder="Например, KQ7F" autocomplete="off" style="text-transform:uppercase;font-size:22px;letter-spacing:6px"><button class="main" id="onJoin">Войти</button></div>
     </div>
     <p id="onStatus" class="lead" style="margin:14px 0 0" role="status"></p>
   </div>
@@ -700,7 +701,7 @@ $('coachCards').addEventListener('click',e=>{const b=e.target.closest('.card');i
 $('botCards').addEventListener('click',e=>{const b=e.target.closest('.card');if(b){cfg.level=+b.dataset.k;saveP();renderSetup()}});
 $('tcSeg').addEventListener('click',e=>{const v=e.target.dataset.v;if(v){cfg.tc=v;saveP();renderSetup()}});
 $('colorSeg').addEventListener('click',e=>{const v=e.target.dataset.v;if(v){cfg.color=v;saveP();renderSetup()}});
-$('backLobby').addEventListener('click',()=>show('lobby'));
+$('backLobby').addEventListener('click',()=>{ if(typeof netSend==='function') netSend({t:'unseek'}); show('lobby') });
 $('playBtn').addEventListener('click',()=>{audioOn();startGame()});
 
 // ---------- профиль
@@ -1231,9 +1232,12 @@ function netConnect(cb){
 }
 const netSend=o=>{ try{ if(ws&&wsReady) ws.send(JSON.stringify(o)) }catch(e){} };
 function onNet(d){
-  if(d.t==='created'){ $('onCode').textContent=d.code; $('onStatus').textContent='Скажи этот код другу и жди — игра начнётся, как только он войдёт.'; }
+  if(d.t==='count'){ $('onCount').textContent='Сейчас на сайте: '+(d.n|0); return }
+  if(d.t==='seeking'){ $('onStatus').textContent='Ищем соперника… Если долго никого нет, позови друга по ссылке.'; $('onSeek').hidden=true; $('onUnseek').hidden=false; return }
+  if(d.t==='created'){ $('onCode').textContent=d.code; const link=location.origin+'/#'+d.code; $('onLink').value=link; $('onLinkBox').hidden=false;
+    $('onShare').hidden=!navigator.share; $('onStatus').textContent='Отправь ссылку другу (или скажи код) и жди — игра начнётся, как только он войдёт.'; }
   else if(d.t==='error'){ $('onStatus').textContent=d.msg; }
-  else if(d.t==='start'){ startOnline(d.color,d.opp||{},d.tc) }
+  else if(d.t==='start'){ $('onSeek').hidden=false; $('onUnseek').hidden=true; startOnline(d.color,d.opp||{},d.tc) }
   else if(!G||G.mode!=='online') return;
   else if(d.t==='move'){ const s=cur(); if(G.over||s.turn===G.you||!d.m) return;
     const m=E.legal(s).find(x=>x.f===d.m.f&&x.t===d.m.t&&(x.promo||'')===(d.m.promo||'')); if(m) doMove(m) }
@@ -1253,7 +1257,16 @@ $('onCreate').addEventListener('click',()=>{ $('onStatus').textContent='Подк
   netConnect(ok=>{ if(!ok){ $('onStatus').textContent='Нет связи с сервером. Онлайн работает только на сайте с сервером.'; return } netSend({t:'create',tc:cfg.tc,nick:P.nick,cc:P.country}) }) });
 $('onJoin').addEventListener('click',()=>{ const code=$('onJoinCode').value.trim().toUpperCase(); if(code.length!==4){ $('onStatus').textContent='Код должен быть из 4 символов.'; return }
   $('onStatus').textContent='Подключаюсь…'; netConnect(ok=>{ if(!ok){ $('onStatus').textContent='Нет связи с сервером.'; return } netSend({t:'join',code,nick:P.nick,cc:P.country}) }) });
-if(/^https?:$/.test(location.protocol)&&location.host) netConnect(ok=>{ if(ok) $('onlineCard').hidden=false });
+$('onSeek').addEventListener('click',()=>{ $('onStatus').textContent='Подключаюсь…'; netConnect(ok=>{ if(!ok){ $('onStatus').textContent='Нет связи с сервером. Подожди минуту и попробуй ещё раз.'; return } netSend({t:'seek',tc:cfg.tc,nick:P.nick,cc:P.country}) }) });
+$('onUnseek').addEventListener('click',()=>{ netSend({t:'unseek'}); $('onSeek').hidden=false; $('onUnseek').hidden=true; $('onStatus').textContent='Поиск отменён.' });
+$('onCopy').addEventListener('click',()=>{ const v=$('onLink').value; (navigator.clipboard?navigator.clipboard.writeText(v):Promise.reject()).then(()=>{$('onCopy').textContent='Скопировано!'},()=>{$('onLink').select();$('onCopy').textContent='Выдели и скопируй'}); setTimeout(()=>$('onCopy').textContent='Скопировать ссылку',2000) });
+$('onShare').addEventListener('click',()=>{ navigator.share&&navigator.share({title:'Шахматы',text:'Сыграем в шахматы? Открой ссылку:',url:$('onLink').value}).catch(()=>{}) });
+const _origShow=show;
+if(/^https?:$/.test(location.protocol)&&location.host) netConnect(ok=>{
+  if(!ok) return; $('onlineCard').hidden=false;
+  const m=location.hash.match(/^#([A-Z0-9]{4})$/i);
+  if(m){ history.replaceState(null,'',location.pathname); openSetup('online'); $('onJoinCode').value=m[1].toUpperCase(); $('onStatus').textContent='Подключаюсь к другу…'; netSend({t:'join',code:m[1].toUpperCase(),nick:P.nick,cc:P.country}) }
+});
 
 // ================= ШАШКИ (русские) =================
 const CK=(()=>{
