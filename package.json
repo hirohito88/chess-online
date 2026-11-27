@@ -1,0 +1,8 @@
+{
+  "name": "chess-online",
+  "version": "1.0.0",
+  "description": "Шахматы с онлайн-игрой по коду комнаты",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" }
+}
