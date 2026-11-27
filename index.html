@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Шахматы</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#1e3a2b">
@@ -27,6 +27,10 @@ button.main{font-size:18px;font-weight:800;padding:12px 26px}
 input[type=text],select{min-height:44px;font-size:16px;border-radius:10px;border:2px solid #ffffff30;background:#0003;color:var(--ink);padding:8px 12px;width:100%}
 select option{color:#111}
 [hidden]{display:none!important}
+html,body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+input,textarea{-webkit-user-select:text;user-select:text}
+img,svg{-webkit-user-drag:none}
+.sq.mark{box-shadow:inset 0 0 0 999px rgba(235,64,52,.55)}
 .top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px max(4vw,12px);background:#0002;border-bottom:1px solid #ffffff14}
 .logo{font-weight:800;font-size:22px;margin-right:8px;display:flex;align-items:center;gap:8px}
 .logo span{font-family:"Segoe UI Symbol","DejaVu Sans",serif;font-size:28px}
@@ -247,7 +251,7 @@ td{padding:3px 4px}td:not(:first-child){text-align:right;font-weight:800;font-va
       <div class="opt" style="margin-top:0"><label for="nickIn">Ник</label><input type="text" id="nickIn" maxlength="20" autocomplete="off"></div>
       <div class="opt"><label for="countryIn">Страна</label><select id="countryIn"></select></div>
       <div class="opt"><label>Аватарка</label><div class="avas" id="avaList"></div>
-        <div class="row" style="margin-top:10px"><label class="main" style="display:inline-grid;place-items:center;cursor:pointer;min-height:44px;padding:8px 16px;border-radius:10px;background:#ffffff1f;font-weight:600">Загрузить своё фото<input type="file" id="avaFile" accept="image/*" hidden></label></div></div>
+        <div class="row" style="margin-top:10px"><label class="main" style="display:inline-grid;place-items:center;cursor:pointer;min-height:44px;padding:8px 16px;border-radius:10px;background:#ffffff1f;font-weight:600">Загрузить свою картинку (PNG, JPG)<input type="file" id="avaFile" accept="image/png,image/jpeg,image/webp,image/gif" hidden></label></div></div>
       <div class="opt"><label>Доска</label><div class="themes" id="themeList"></div></div>
       <div class="opt"><label>Звук</label><div class="seg" id="soundSeg"><button data-v="1">Включён</button><button data-v="0">Выключен</button></div></div>
       <h3>График рейтинга</h3>
@@ -408,11 +412,21 @@ function ENGINE(){
   }
   const legal=s=>pseudo(s).filter(m=>!inCheck(make(s,m),s.turn));
   function insufficient(b){const r=b.filter(p=>p&&p.toUpperCase()!=='K');return r.length===0||(r.length===1&&'NBnb'.includes(r[0]))}
-  const cen=i=>{const r=i>>3,c=i&7;return (3.5-Math.abs(3.5-r))+(3.5-Math.abs(3.5-c))};
+  const PST={
+    P:[0,0,0,0,0,0,0,0,50,50,50,50,50,50,50,50,10,10,20,30,30,20,10,10,5,5,10,25,25,10,5,5,0,0,0,20,20,0,0,0,5,-5,-10,0,0,-10,-5,5,5,10,10,-20,-20,10,10,5,0,0,0,0,0,0,0,0],
+    N:[-50,-40,-30,-30,-30,-30,-40,-50,-40,-20,0,0,0,0,-20,-40,-30,0,10,15,15,10,0,-30,-30,5,15,20,20,15,5,-30,-30,0,15,20,20,15,0,-30,-30,5,10,15,15,10,5,-30,-40,-20,0,5,5,0,-20,-40,-50,-40,-30,-30,-30,-30,-40,-50],
+    B:[-20,-10,-10,-10,-10,-10,-10,-20,-10,0,0,0,0,0,0,-10,-10,0,5,10,10,5,0,-10,-10,5,5,10,10,5,5,-10,-10,0,10,10,10,10,0,-10,-10,10,10,10,10,10,10,-10,-10,5,0,0,0,0,5,-10,-20,-10,-10,-10,-10,-10,-10,-20],
+    R:[0,0,0,0,0,0,0,0,5,10,10,10,10,10,10,5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,0,0,0,5,5,0,0,0],
+    Q:[-20,-10,-10,-5,-5,-10,-10,-20,-10,0,0,0,0,0,0,-10,-10,0,5,5,5,5,0,-10,-5,0,5,5,5,5,0,-5,0,0,5,5,5,5,0,-5,-10,5,5,5,5,5,0,-10,-10,0,5,0,0,0,0,-10,-20,-10,-10,-5,-5,-10,-10,-20],
+    K:[-30,-40,-40,-50,-50,-40,-40,-30,-30,-40,-40,-50,-50,-40,-40,-30,-30,-40,-40,-50,-50,-40,-40,-30,-30,-40,-40,-50,-50,-40,-40,-30,-20,-30,-30,-40,-40,-30,-30,-20,-10,-20,-20,-20,-20,-20,-20,-10,20,20,0,0,0,0,20,20,20,30,10,0,0,10,30,20],
+    KE:[-50,-40,-30,-20,-20,-30,-40,-50,-30,-20,-10,0,0,-10,-20,-30,-30,-10,20,30,30,20,-10,-30,-30,-10,30,40,40,30,-10,-30,-30,-10,30,40,40,30,-10,-30,-30,-10,20,30,30,20,-10,-30,-30,-30,0,0,0,0,-30,-30,-50,-30,-30,-30,-30,-30,-30,-50]
+  };
   function evaluate(b){
-    let s=0;
-    for(let i=0;i<64;i++){const p=b[i];if(!p)continue;const T=p.toUpperCase(),w=p===T,r=i>>3;let v=V[T];
-      if(T==='N'||T==='B')v+=cen(i)*5; else if(T==='P')v+=(w?6-r:r-1)*8+cen(i)*2; else if(T==='Q')v+=cen(i)*1.5; else if(T==='K')v+=(w?(r===7?15:0):(r===0?15:0));
+    let s=0, nonPawn=0, queens=0;
+    for(let i=0;i<64;i++){const p=b[i];if(!p)continue;const T=p.toUpperCase();if(T==='Q')queens++;if(T!=='P'&&T!=='K')nonPawn+=V[T]}
+    const end=queens===0||nonPawn<=2600;
+    for(let i=0;i<64;i++){const p=b[i];if(!p)continue;const T=p.toUpperCase(),w=p===T,idx=w?i:(i^56);
+      const v=V[T]+(T==='K'?(end?PST.KE:PST.K)[idx]:PST[T][idx]);
       s+=w?v:-v}
     return s;
   }
@@ -744,12 +758,17 @@ $('countryIn').addEventListener('change',e=>{P.country=e.target.value;saveP();re
 $('avaList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;P.ava=+b.dataset.i;P.img=null;saveP();renderProfile();renderMe()});
 $('themeList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;P.theme=b.dataset.t;applyTheme();saveP();renderProfile()});
 $('soundSeg').addEventListener('click',e=>{const v=e.target.dataset.v;if(!v)return;P.sound=v==='1';saveP();renderProfile()});
+let smallAva=null;
+function makeSmallAva(){ smallAva=null; if(!P.img) return; const im=new Image(); im.onload=()=>{ const c=document.createElement('canvas'); c.width=c.height=72; const x=c.getContext('2d'); x.drawImage(im,0,0,72,72); smallAva=c.toDataURL('image/jpeg',.75) }; im.src=P.img }
+makeSmallAva();
+const myAvaMsg=()=>({ava:P.img?-1:(P.ava|0),img:P.img?smallAva:null});
 $('avaFile').addEventListener('change',e=>{
   const f=e.target.files[0]; if(!f) return;
   const rd=new FileReader(); rd.onload=()=>{ const im=new Image(); im.onload=()=>{
     const c=document.createElement('canvas'); c.width=c.height=160; const x=c.getContext('2d'), s=Math.min(im.width,im.height);
+    x.fillStyle='#2b5a41'; x.fillRect(0,0,160,160);
     x.drawImage(im,(im.width-s)/2,(im.height-s)/2,s,s,0,0,160,160);
-    P.img=c.toDataURL('image/jpeg',.85); saveP(); renderProfile(); renderMe() }; im.src=rd.result };
+    P.img=c.toDataURL('image/jpeg',.85); saveP(); renderProfile(); renderMe(); makeSmallAva() }; im.src=rd.result };
   rd.readAsDataURL(f); e.target.value='';
 });
 $('resetBtn').addEventListener('click',e=>{
@@ -786,7 +805,9 @@ function startGame(){
 function names(c){
   const meCard=()=>({n:esc(P.nick)+`<span class="cc">${esc(P.country)}</span>`+(G.mode==='bot'?` <small>(${P.R[G.cat]})</small>`:''),svg:myAva()});
   if(G.mode==='friend') return {n:c==='w'?'Белые':'Чёрные',svg:pieceAva(c==='w'?'#e8e2d2':'#2a2a2a','♟',c==='w'?'#1d2b1f':'#f4f1e8')};
-  if(G.mode==='online') return c===G.you?meCard():{n:esc((G.opp&&G.opp.nick)||'Друг')+`<span class="cc">${esc((G.opp&&G.opp.cc)||'')}</span>`,svg:pieceAva('#3fa7ff','♞','#fff')};
+  if(G.mode==='online'){ if(c===G.you) return meCard(); const o=G.opp||{};
+    const img=typeof o.img==='string'&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(o.img)?`<image href="${o.img}" width="100" height="100" preserveAspectRatio="xMidYMid slice"/>`:null;
+    return {n:esc(o.nick||'Друг')+`<span class="cc">${esc(o.cc||'')}</span>`,svg:img||AVAS[o.ava]||pieceAva('#3fa7ff','♞','#fff')} }
   if(G.mode==='puzzle') return c===G.you?meCard():{n:'Задача',svg:pieceAva('#e8b52f','♚','#1d2b1f')};
   if(c===G.you) return meCard();
   if(G.mode==='bot'){const b=BOTS[G.level];return {n:`${b.name} <small>(${b.r==null&&!G.over?'???':G.botR??b.r})</small>`,svg:b.svg}}
@@ -818,6 +839,7 @@ function renderBoard(){
     if(lr&&(sq===lr.m.f||sq===lr.m.t)) cl+=' last';
     if(sq===sel) cl+=' sel';
     if(G.hintSq===sq) cl+=' hintsq';
+    if(marks.sq.has(sq)) cl+=' mark';
     if(sq===kc) cl+=' check';
     if(tset.has(sq)) cl+=(p||tset.get(sq).ep)?' ring':' dot';
     if(drag&&drag.ghost&&sq===drag.sq) cl+=' drag';
@@ -837,8 +859,11 @@ function arrow(f,t,col){
   const ex=x2-ux*.32, ey=y2-uy*.32, hx=x2-ux*.12, hy=y2-uy*.12;
   return `<line x1="${x1+ux*.25}" y1="${y1+uy*.25}" x2="${ex}" y2="${ey}" stroke="${col}" stroke-width=".2" stroke-linecap="round" opacity=".85"/><polygon points="${hx},${hy} ${ex-uy*.26},${ey+ux*.26} ${ex+uy*.26},${ey-ux*.26}" fill="${col}" opacity=".85"/>`;
 }
+let marks={arrows:[],sq:new Set()}, rStart=null;
+function clearMarks(){ if(marks.arrows.length||marks.sq.size){ marks={arrows:[],sq:new Set()}; return true } return false }
 function drawArrows(){
   let h='';
+  for(const [f,t] of marks.arrows) h+=arrow(f,t,'#ff9f1c');
   if(G.review){ const lr=viewLast(); if(lr&&lr.a){ if(!E.same(lr.m,lr.a.best)&&lr.cls!=='book') h+=arrow(lr.a.best.f,lr.a.best.t,'#81b64c'); h+=arrow(lr.m.f,lr.m.t,lr.cls?CLS[lr.cls].c:'#ffd23f') } }
   else if(G.hint) h+=arrow(G.hint.f,G.hint.t,'#3fa7ff');
   $('arrows').innerHTML=h;
@@ -877,7 +902,7 @@ function renderSide(){
   $('coachName').textContent=coach.name;
   $('playBox').hidden=rev||G.over||pz; $('chatBox').hidden=G.mode!=='online'||rev; $('revBox').hidden=!rev; $('puzBox').hidden=!pz; $('movesBox').hidden=pz;
   $('againBtn').hidden=!G.over||pz; $('reviewBtn').hidden=!G.over||rev||pz||!G.rec.length;
-  $('hintBtn').hidden=G.mode!=='coach'; $('undoBtn').hidden=G.mode==='bot'||G.mode==='online'; $('drawBtn').hidden=G.mode!=='bot';
+  $('hintBtn').hidden=!(G.mode==='coach'||G.mode==='bot'); $('undoBtn').hidden=G.mode==='bot'||G.mode==='online'; $('drawBtn').hidden=G.mode!=='bot';
   $('evalBtn').classList.toggle('on',showEval);
   if(!rev&&!G.over&&!pz){
     const s=cur(), ch=E.inCheck(s,s.turn)?'Шах! ':'';
@@ -928,7 +953,7 @@ function doMove(m){
   const s=cur(), i=G.rec.length, san=sanOf(s,m), ns=E.make(s,m);
   if(G.mode==='online'&&s.turn===G.you) netSend({t:'move',m:{f:m.f,t:m.t,promo:m.promo||''}});
   if(G.timed&&G.started) G.clocks[s.turn]+=G.inc;
-  G.started=true; G.last=performance.now(); G.hint=null; G.hintSq=null;
+  G.started=true; G.last=performance.now(); G.hint=null; G.hintSq=null; marks={arrows:[],sq:new Set()};
   G.hist.push(ns); const r={m,san,mover:s.turn,cls:null}; G.rec.push(r);
   const k=posKey(ns); G.reps[k]=(G.reps[k]||0)+1;
   if(E.inCheck(ns,ns.turn)) sCheck(); else if(m.cap) sCap(); else sMove();
@@ -1038,6 +1063,8 @@ setInterval(()=>{
 // мышь: клик и перетаскивание
 boardEl.addEventListener('pointerdown',e=>{
   audioOn();
+  if(e.button===2){ const el=e.target.closest('.sq'); rStart=el?+el.dataset.sq:null; return }
+  if(clearMarks()) renderBoard();
   const el=e.target.closest('.sq'); if(!el||!canAct()) return;
   const sq=+el.dataset.sq, p=cur().b[sq];
   if(sel!==null&&targets.some(m=>m.t===sq)){ tryMove(sq); return }
@@ -1053,7 +1080,16 @@ boardEl.addEventListener('pointermove',e=>{
   }
   if(drag.ghost){drag.ghost.style.left=e.clientX+'px';drag.ghost.style.top=e.clientY+'px'}
 });
+boardEl.addEventListener('pointerup',e=>{
+  if(e.button!==2||rStart==null) return;
+  const t=document.elementFromPoint(e.clientX,e.clientY), s=t&&t.closest&&t.closest('#board .sq'); const to=s?+s.dataset.sq:null, from=rStart; rStart=null;
+  if(to==null) return;
+  if(to===from){ marks.sq.has(to)?marks.sq.delete(to):marks.sq.add(to) }
+  else { const i=marks.arrows.findIndex(a=>a[0]===from&&a[1]===to); if(i>=0) marks.arrows.splice(i,1); else marks.arrows.push([from,to]) }
+  renderBoard();
+});
 const endDrag=e=>{
+  if(e.button===2) return;
   if(!drag) return; const d=drag; drag=null;
   if(d.ghost){ d.ghost.remove(); const t=document.elementFromPoint(e.clientX,e.clientY); const s=t&&t.closest&&t.closest('.sq');
     if(s&&+s.dataset.sq!==d.sq&&tryMove(+s.dataset.sq)) return; }
@@ -1074,9 +1110,11 @@ $('drawBtn').addEventListener('click',()=>{
 });
 $('hintBtn').addEventListener('click',()=>{
   if(!canAct()) return; const s=cur(), id=G.id, n=G.hist.length;
-  coachSay('Сейчас подумаю…');
-  ask(wAn,{cmd:'analyze',s,m:E.legal(s)[0],depth:3}).then(a=>{ if(G.id!==id||G.hist.length!==n)return; G.hint=a.best;
-    coachSay(G.coach==='old'?`Присмотрись к ходу ${sanOf(s,a.best)}. Стрелка покажет.`:`Подсказка: ${sanOf(s,a.best)}. Смотри стрелку!`); renderBoard() });
+  if(G.mode==='coach') coachSay('Сейчас подумаю…'); else $('status').textContent='Ищу хороший ход…';
+  ask(wAn,{cmd:'analyze',s,m:E.legal(s)[0],depth:3}).then(a=>{ if(G.id!==id||G.hist.length!==n)return; G.hint=a.best; const sn=sanOf(s,a.best);
+    if(G.mode==='coach') coachSay(G.coach==='old'?`Присмотрись к ходу ${sn}. Стрелка покажет.`:G.coach==='stream'?`Чат подсказывает: ${sn}! Смотри стрелку.`:`Подсказка: ${sn}. Смотри стрелку!`);
+    else $('status').textContent=`Подсказка: ${sn} — смотри синюю стрелку`;
+    renderBoard() });
 });
 $('undoBtn').addEventListener('click',()=>{
   if(G.over||G.rec.length===0) return;
@@ -1282,16 +1320,16 @@ function onNet(d){
 }
 function startOnline(color,opp,tc){
   cfg.tc=TCS.some(t=>t.k===tc)?tc:'10'; mode='online';
-  G=newG({mode:'online',you:color,flip:color==='b',opp:{nick:String(opp.nick||'Друг').slice(0,20),cc:String(opp.cc||'').slice(0,2)}});
+  G=newG({mode:'online',you:color,flip:color==='b',opp:{nick:String(opp.nick||'Друг').slice(0,20),cc:String(opp.cc||'').slice(0,2),ava:Number.isInteger(opp.ava)?opp.ava:-1,img:typeof opp.img==='string'?opp.img:null}});
   G.reps[posKey(G.hist[0])]=1; sel=null; targets=[]; thinking=false; showEval=false;
   $('over').className=''; boardEl.classList.remove('lost','ok','bad'); stopConfetti(); $('mateFx').hidden=true; $('chat').hidden=true;
   show('gameScr'); render(); beep(660,880,.08,.15,'sine');
 }
 $('onCreate').addEventListener('click',()=>{ $('onStatus').textContent='Подключаюсь к серверу…';
-  netConnect(ok=>{ if(!ok){ $('onStatus').textContent='Нет связи с сервером. Онлайн работает только на сайте с сервером.'; return } netSend({t:'create',tc:cfg.tc,nick:P.nick,cc:P.country}) }) });
+  netConnect(ok=>{ if(!ok){ $('onStatus').textContent='Нет связи с сервером. Онлайн работает только на сайте с сервером.'; return } netSend({t:'create',tc:cfg.tc,nick:P.nick,cc:P.country,...myAvaMsg()}) }) });
 $('onJoin').addEventListener('click',()=>{ const code=$('onJoinCode').value.trim().toUpperCase(); if(code.length!==4){ $('onStatus').textContent='Код должен быть из 4 символов.'; return }
-  $('onStatus').textContent='Подключаюсь…'; netConnect(ok=>{ if(!ok){ $('onStatus').textContent='Нет связи с сервером.'; return } netSend({t:'join',code,nick:P.nick,cc:P.country}) }) });
-$('onSeek').addEventListener('click',()=>{ $('onStatus').textContent='Подключаюсь…'; netConnect(ok=>{ if(!ok){ $('onStatus').textContent='Нет связи с сервером. Подожди минуту и попробуй ещё раз.'; return } netSend({t:'seek',tc:cfg.tc,nick:P.nick,cc:P.country}) }) });
+  $('onStatus').textContent='Подключаюсь…'; netConnect(ok=>{ if(!ok){ $('onStatus').textContent='Нет связи с сервером.'; return } netSend({t:'join',code,nick:P.nick,cc:P.country,...myAvaMsg()}) }) });
+$('onSeek').addEventListener('click',()=>{ $('onStatus').textContent='Подключаюсь…'; netConnect(ok=>{ if(!ok){ $('onStatus').textContent='Нет связи с сервером. Подожди минуту и попробуй ещё раз.'; return } netSend({t:'seek',tc:cfg.tc,nick:P.nick,cc:P.country,...myAvaMsg()}) }) });
 $('onUnseek').addEventListener('click',()=>{ netSend({t:'unseek'}); $('onSeek').hidden=false; $('onUnseek').hidden=true; $('onStatus').textContent='Поиск отменён.' });
 $('onCopy').addEventListener('click',()=>{ const v=$('onLink').value; (navigator.clipboard?navigator.clipboard.writeText(v):Promise.reject()).then(()=>{$('onCopy').textContent='Скопировано!'},()=>{$('onLink').select();$('onCopy').textContent='Выдели и скопируй'}); setTimeout(()=>$('onCopy').textContent='Скопировать ссылку',2000) });
 $('onShare').addEventListener('click',()=>{ navigator.share&&navigator.share({title:'Шахматы',text:'Сыграем в шахматы? Открой ссылку:',url:$('onLink').value}).catch(()=>{}) });
@@ -1303,7 +1341,7 @@ if(/^https?:$/.test(location.protocol)&&location.host) netConnect(ok=>{
 function hashJoin(){
   const m=location.hash.match(/^#([A-Z0-9]{4})$/i); if(!m) return;
   history.replaceState(null,'',location.pathname); leaveGame(); openSetup('online'); $('onJoinCode').value=m[1].toUpperCase(); $('onStatus').textContent='Подключаюсь к другу…';
-  netConnect(ok=>{ if(ok) netSend({t:'join',code:m[1].toUpperCase(),nick:P.nick,cc:P.country}); else $('onStatus').textContent='Нет связи с сервером. Подожди минуту и обнови страницу.' });
+  netConnect(ok=>{ if(ok) netSend({t:'join',code:m[1].toUpperCase(),nick:P.nick,cc:P.country,...myAvaMsg()}); else $('onStatus').textContent='Нет связи с сервером. Подожди минуту и обнови страницу.' });
 }
 addEventListener('hashchange',hashJoin);
 
@@ -1492,6 +1530,18 @@ const CK=(()=>{
 }
 
 applyTheme(); show('lobby');
+// ---------- без увеличения, выделения и копирования
+const editable=t=>t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA');
+addEventListener('contextmenu',e=>{ if(!editable(e.target)) e.preventDefault() });
+addEventListener('copy',e=>{ if(!editable(e.target)) e.preventDefault() });
+addEventListener('cut',e=>{ if(!editable(e.target)) e.preventDefault() });
+addEventListener('selectstart',e=>{ if(!editable(e.target)) e.preventDefault() });
+addEventListener('dragstart',e=>{ if(!editable(e.target)) e.preventDefault() });
+addEventListener('wheel',e=>{ if(e.ctrlKey) e.preventDefault() },{passive:false});
+addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','-','=','0','a','c','s','p','u'].includes(e.key.toLowerCase())&&!editable(e.target)) e.preventDefault() });
+for(const ev of ['gesturestart','gesturechange','gestureend']) addEventListener(ev,e=>e.preventDefault(),{passive:false});
+addEventListener('touchmove',e=>{ if(e.touches.length>1) e.preventDefault() },{passive:false});
+let lastTouch=0; addEventListener('touchend',e=>{ const n=Date.now(); if(n-lastTouch<300&&!editable(e.target)) e.preventDefault(); lastTouch=n },{passive:false});
 // ---------- приложение
 if('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && location.host){ navigator.serviceWorker.register('/sw.js').catch(()=>{}) }
 let installEv=null;

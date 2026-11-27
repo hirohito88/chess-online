@@ -104,6 +104,8 @@ setInterval(() => { for (const c of clients) { if (!c.alive) { c.close(); contin
 const rooms = new Map();
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const newCode = () => { let c; do { c = Array.from({ length: 4 }, () => LETTERS[Math.random() * LETTERS.length | 0]).join(''); } while (rooms.has(c)); return c; };
+const avaOf = d => ({ ava: Number.isInteger(d.ava) && d.ava >= -1 && d.ava < 40 ? d.ava : 0,
+  img: typeof d.img === 'string' && d.img.length < 14000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(d.img) ? d.img : null });
 const clean = (s, n) => String(s || '').replace(/[<>]/g, '').slice(0, n);
 const TCS = ['0', '1', '3', '3+2', '5', '10'];
 const queue = [];
@@ -123,12 +125,12 @@ function onMessage(c, txt) {
   if (d.t === 'seek') {
     unseek(c); leave(c);
     const tc = TCS.includes(d.tc) ? d.tc : '10';
-    const me = { c, tc, nick: clean(d.nick, 20) || 'Игрок', cc: clean(d.cc, 2) };
+    const me = { c, tc, nick: clean(d.nick, 20) || 'Игрок', cc: clean(d.cc, 2), ...avaOf(d) };
     const i = queue.findIndex(q => q.tc === tc && q.c !== c && q.c.open);
     if (i < 0) { queue.push(me); c.send({ t: 'seeking' }); return; }
     const other = queue.splice(i, 1)[0];
     const code = newCode();
-    const r = { priv: false, p: [other.c, c], tc, names: [{ nick: other.nick, cc: other.cc }, { nick: me.nick, cc: me.cc }], white: Math.random() < 0.5 ? 0 : 1, re: null };
+    const r = { priv: false, p: [other.c, c], tc, names: [{ nick: other.nick, cc: other.cc, ava: other.ava, img: other.img }, { nick: me.nick, cc: me.cc, ava: me.ava, img: me.img }], white: Math.random() < 0.5 ? 0 : 1, re: null };
     rooms.set(code, r); other.c.room = code; other.c.idx = 0; c.room = code; c.idx = 1;
     start(r);
   } else if (d.t === 'unseek') {
@@ -136,7 +138,7 @@ function onMessage(c, txt) {
   } else if (d.t === 'create') {
     unseek(c); leave(c);
     const code = newCode();
-    rooms.set(code, { priv: true, p: [c], tc: TCS.includes(d.tc) ? d.tc : '10', names: [{ nick: clean(d.nick, 20) || 'Игрок', cc: clean(d.cc, 2) }], white: 0, re: null });
+    rooms.set(code, { priv: true, p: [c], tc: TCS.includes(d.tc) ? d.tc : '10', names: [{ nick: clean(d.nick, 20) || 'Игрок', cc: clean(d.cc, 2), ...avaOf(d) }], white: 0, re: null });
     c.room = code; c.idx = 0;
     c.send({ t: 'created', code });
   } else if (d.t === 'join') {
@@ -145,7 +147,7 @@ function onMessage(c, txt) {
     if (r.p.length >= 2) return c.send({ t: 'error', msg: 'В этой комнате уже играют двое.' });
     if (r.p[0] === c) return c.send({ t: 'error', msg: 'Это твоя же комната. Дай код другу!' });
     unseek(c); leave(c);
-    r.p.push(c); r.names.push({ nick: clean(d.nick, 20) || 'Игрок', cc: clean(d.cc, 2) });
+    r.p.push(c); r.names.push({ nick: clean(d.nick, 20) || 'Игрок', cc: clean(d.cc, 2), ...avaOf(d) });
     c.room = code; c.idx = 1; r.white = Math.random() < 0.5 ? 0 : 1;
     start(r);
   } else if (d.t === 'leave') {
@@ -170,7 +172,8 @@ function onMessage(c, txt) {
     }
   }
 }
-function start(r) { r.p.forEach((c, i) => c.send({ t: 'start', color: i === r.white ? 'w' : 'b', tc: r.tc, opp: r.names[1 - i], chat: !!r.priv })); }
+function start(r) { r.p.forEach((c, i) => { const o = r.names[1 - i]; const opp = r.priv ? o : { nick: o.nick, cc: o.cc, ava: o.img ? 0 : o.ava, img: null };
+  c.send({ t: 'start', color: i === r.white ? 'w' : 'b', tc: r.tc, opp, chat: !!r.priv }); }); }
 function leave(c) {
   const r = rooms.get(c.room); if (!r) return;
   rooms.delete(c.room);
