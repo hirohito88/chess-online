@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Шахматы</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#1e3a2b">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
 /* VOICE: тёплый шахматный клуб, дружелюбный и азартный
@@ -176,6 +180,7 @@ td{padding:3px 4px}td:not(:first-child){text-align:right;font-weight:800;font-va
 <div class="top" id="topbar">
   <div class="logo"><span>♞&#xFE0E;</span>Шахматы</div>
   <div class="tabs" id="tabs"><button data-s="lobby">Играть</button><button data-s="puzzles">Задачи</button><button data-s="checkers">Шашки</button><button data-s="archive">Архив</button><button data-s="profile">Профиль</button></div>
+  <button id="installBtn" class="main" hidden style="font-size:15px;padding:8px 14px">Установить приложение</button>
   <button class="me" id="meChip" aria-label="Профиль"><svg viewBox="0 0 100 100" id="meAva"></svg><div style="text-align:left"><b id="meNick"></b><small id="meRating"></small></div></button>
 </div>
 
@@ -305,6 +310,13 @@ td{padding:3px 4px}td:not(:first-child){text-align:right;font-weight:800;font-va
         <div id="puzTitle" style="font-size:20px;font-weight:800"></div>
         <div id="puzInfo" style="color:var(--mut)"></div>
         <div class="row" style="margin-top:10px"><button id="pHint">Подсказка</button><button id="pSol">Решение</button><button id="pRetry">Заново</button><button id="pNext" class="main">Следующая</button><button id="pList">Все задачи</button></div>
+      </div>
+      <div class="panel" id="chatBox" hidden>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>Чат</b><button id="chatMute" style="min-height:36px;padding:4px 10px;font-size:14px">Выключить чат</button></div>
+        <div id="chatLog" role="log" aria-live="polite" style="max-height:180px;overflow:auto;display:grid;gap:4px;margin:8px 0;font-size:15px"></div>
+        <div class="row" id="chatQuick" style="gap:6px"></div>
+        <form id="chatForm" class="row" style="margin-top:8px;flex-wrap:nowrap"><input type="text" id="chatIn" maxlength="120" placeholder="Написать сообщение…" autocomplete="off"><button class="main" style="font-size:16px;padding:8px 14px">Отправить</button></form>
+        <p id="chatNote" style="color:var(--mut);font-size:13px;margin:8px 0 0"></p>
       </div>
       <div class="panel" id="revBox" hidden>
         <div class="row nav"><button data-n="first" aria-label="В начало">⏮</button><button data-n="prev" aria-label="Назад">◀</button><button data-n="next" aria-label="Вперёд">▶</button><button data-n="last" aria-label="В конец">⏭</button></div>
@@ -863,7 +875,7 @@ function renderSide(){
   const coach=pz?COACH.young:C();
   $('coachAva').innerHTML=`<svg viewBox="0 0 100 100">${coach.svg}</svg>`;
   $('coachName').textContent=coach.name;
-  $('playBox').hidden=rev||G.over||pz; $('revBox').hidden=!rev; $('puzBox').hidden=!pz; $('movesBox').hidden=pz;
+  $('playBox').hidden=rev||G.over||pz; $('chatBox').hidden=G.mode!=='online'||rev; $('revBox').hidden=!rev; $('puzBox').hidden=!pz; $('movesBox').hidden=pz;
   $('againBtn').hidden=!G.over||pz; $('reviewBtn').hidden=!G.over||rev||pz||!G.rec.length;
   $('hintBtn').hidden=G.mode!=='coach'; $('undoBtn').hidden=G.mode==='bot'||G.mode==='online'; $('drawBtn').hidden=G.mode!=='bot';
   $('evalBtn').classList.toggle('on',showEval);
@@ -1218,6 +1230,27 @@ function confetti(){
 }
 function stopConfetti(){ if(confT)cancelAnimationFrame(confT); const cv=$('confetti'); cv.getContext('2d').clearRect(0,0,cv.width,cv.height) }
 
+// ---------- чат
+const PRESETS=['Привет!','Удачи!','Хороший ход!','Ой!','Спасибо за игру!','GG','Реванш?'];
+const BAD=/[а-яёa-z]*(бля|хуй|хуе|хуё|хуя|пизд|ебан|ебат|ёбан|еблан|мудак|мудил|гандон|пидор|пидр|шлюх|сучк|сука|fuck|shit|bitch|dick)[а-яёa-z]*/gi;
+const clean=t=>String(t).replace(BAD,'***');
+let chatMuted=false;
+$('chatQuick').innerHTML=PRESETS.map((p,i)=>`<button type="button" data-p="${i}" style="min-height:36px;padding:4px 10px;font-size:14px">${p}</button>`).join('');
+function chatAdd(who,text,mine){
+  const d=document.createElement('div'); const b=document.createElement('b'); b.textContent=who+': '; b.style.color=mine?'var(--acc)':'#9fd4ff';
+  d.appendChild(b); d.appendChild(document.createTextNode(clean(text))); $('chatLog').appendChild(d); $('chatLog').scrollTop=1e9;
+  while($('chatLog').children.length>60) $('chatLog').firstChild.remove();
+}
+function chatReset(){
+  $('chatLog').innerHTML=''; const full=!!(G&&G.chatFull);
+  $('chatForm').hidden=!full;
+  $('chatNote').textContent=full?'Это игра с другом по приглашению. Не пиши в чате свой адрес, телефон и пароли.':'Это случайный соперник, поэтому можно отправлять только готовые фразы. Свободный чат работает с друзьями по ссылке.';
+  chatMuted=false; $('chatMute').textContent='Выключить чат';
+}
+$('chatQuick').addEventListener('click',e=>{ const p=e.target.dataset.p; if(p==null||!G||G.mode!=='online') return; netSend({t:'chat',p:+p}); chatAdd('Ты',PRESETS[+p],true) });
+$('chatForm').addEventListener('submit',e=>{ e.preventDefault(); const v=$('chatIn').value.trim(); if(!v||!G||G.mode!=='online') return; netSend({t:'chat',text:v}); chatAdd('Ты',v,true); $('chatIn').value='' });
+$('chatMute').addEventListener('click',()=>{ chatMuted=!chatMuted; $('chatMute').textContent=chatMuted?'Включить чат':'Выключить чат'; $('chatLog').style.opacity=chatMuted?.3:1; if(chatMuted) $('chatLog').innerHTML='<div style="color:var(--mut)">Чат выключен.</div>' });
+
 // ---------- онлайн
 let ws=null, wsReady=false;
 function netConnect(cb){
@@ -1237,10 +1270,11 @@ function onNet(d){
   if(d.t==='created'){ $('onCode').textContent=d.code; const link=location.origin+'/#'+d.code; $('onLink').value=link; $('onLinkBox').hidden=false;
     $('onShare').hidden=!navigator.share; $('onStatus').textContent='Отправь ссылку другу (или скажи код) и жди — игра начнётся, как только он войдёт.'; }
   else if(d.t==='error'){ $('onStatus').textContent=d.msg; }
-  else if(d.t==='start'){ $('onSeek').hidden=false; $('onUnseek').hidden=true; startOnline(d.color,d.opp||{},d.tc) }
+  else if(d.t==='start'){ $('onSeek').hidden=false; $('onUnseek').hidden=true; startOnline(d.color,d.opp||{},d.tc); G.chatFull=!!d.chat; chatReset() }
   else if(!G||G.mode!=='online') return;
   else if(d.t==='move'){ const s=cur(); if(G.over||s.turn===G.you||!d.m) return;
     const m=E.legal(s).find(x=>x.f===d.m.f&&x.t===d.m.t&&(x.promo||'')===(d.m.promo||'')); if(m) doMove(m) }
+  else if(d.t==='chat'){ if(!chatMuted) chatAdd((G.opp&&G.opp.nick)||'Соперник',String(d.text||'').slice(0,140),false) }
   else if(d.t==='resign') endGame(G.you,'— соперник сдался');
   else if(d.t==='timeout') endGame(G.you,'по времени');
   else if(d.t==='left'){ if(!G.over) endGame(G.you,'— соперник вышел из игры'); else { const el=$('chat'); el.textContent='Соперник вышел.'; el.hidden=false } }
@@ -1264,9 +1298,14 @@ $('onShare').addEventListener('click',()=>{ navigator.share&&navigator.share({ti
 const _origShow=show;
 if(/^https?:$/.test(location.protocol)&&location.host) netConnect(ok=>{
   if(!ok) return; $('onlineCard').hidden=false;
-  const m=location.hash.match(/^#([A-Z0-9]{4})$/i);
-  if(m){ history.replaceState(null,'',location.pathname); openSetup('online'); $('onJoinCode').value=m[1].toUpperCase(); $('onStatus').textContent='Подключаюсь к другу…'; netSend({t:'join',code:m[1].toUpperCase(),nick:P.nick,cc:P.country}) }
+  hashJoin();
 });
+function hashJoin(){
+  const m=location.hash.match(/^#([A-Z0-9]{4})$/i); if(!m) return;
+  history.replaceState(null,'',location.pathname); leaveGame(); openSetup('online'); $('onJoinCode').value=m[1].toUpperCase(); $('onStatus').textContent='Подключаюсь к другу…';
+  netConnect(ok=>{ if(ok) netSend({t:'join',code:m[1].toUpperCase(),nick:P.nick,cc:P.country}); else $('onStatus').textContent='Нет связи с сервером. Подожди минуту и обнови страницу.' });
+}
+addEventListener('hashchange',hashJoin);
 
 // ================= ШАШКИ (русские) =================
 const CK=(()=>{
@@ -1453,6 +1492,19 @@ const CK=(()=>{
 }
 
 applyTheme(); show('lobby');
+// ---------- приложение
+if('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && location.host){ navigator.serviceWorker.register('/sw.js').catch(()=>{}) }
+let installEv=null;
+const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); installEv=e; if(!standalone) $('installBtn').hidden=false });
+addEventListener('appinstalled',()=>{ $('installBtn').hidden=true; installEv=null });
+if(!standalone&&/iPhone|iPad|iPod/.test(navigator.userAgent)&&location.host) $('installBtn').hidden=false;
+$('installBtn').addEventListener('click',async()=>{
+  if(installEv){ installEv.prompt(); try{ await installEv.userChoice }catch(_){} installEv=null; $('installBtn').hidden=true; return }
+  const box=document.createElement('div'); box.style.cssText='position:fixed;inset:0;background:#0009;display:grid;place-items:center;z-index:40;padding:16px';
+  box.innerHTML='<div class="panel" style="background:#f4f1e8;color:#1d2b1f;max-width:360px"><b style="font-size:20px">Как установить на iPhone</b><ol style="padding-left:20px"><li>Открой сайт в Safari.</li><li>Нажми кнопку «Поделиться» (квадрат со стрелкой вверх).</li><li>Выбери «На экран «Домой»» и нажми «Добавить».</li></ol><button class="main" style="width:100%">Понятно</button></div>';
+  box.addEventListener('click',e=>{ if(e.target.tagName==='BUTTON'||e.target===box) box.remove() }); document.body.appendChild(box);
+});
 }
 </script>
 </body>
